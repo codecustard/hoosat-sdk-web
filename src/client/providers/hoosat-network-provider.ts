@@ -15,55 +15,75 @@ export class HoosatNetworkProvider extends BaseProvider {
       balance: '/addresses/:address/balance',
       utxos: '/addresses/:address/utxos',
       submitTransaction: '/transactions',
-      networkInfo: '/info/network',
+      networkInfo: '/info/htnd',
       feeEstimate: '/info/hashrate',
     };
   }
 
   protected transformResponse<T>(data: any): T {
-    return data;
+    return {
+      success: true,
+      data: data
+    } as any;
   }
 
   async getBalance(address: string): Promise<AddressBalance> {
     const endpoint = this.endpoints.balance.replace(':address', address);
-    const data = await this.request<any>(endpoint);
+    const response = await this.request<any>(endpoint);
+
 
     return {
-      balance: data.balance || data.confirmedBalance || '0',
+      balance: response.data.balance
     };
   }
 
   async getUtxos(addresses: string[]): Promise<AddressUtxos> {
     const address = addresses[0];
     const endpoint = this.endpoints.utxos.replace(':address', address);
-    const data = await this.request<any>(endpoint);
+    const response = await this.request<any>(endpoint);
+
+    const utxos = (response.data || []).map((utxo: any) => ({
+      ...utxo,
+      utxoEntry: {
+        ...utxo.utxoEntry,
+        scriptPublicKey: {
+          version: utxo.utxoEntry.scriptPublicKey.version,
+          script: utxo.utxoEntry.scriptPublicKey.scriptPublicKey,
+        },
+      },
+    }));
 
     return {
       address,
-      utxos: data.utxos || data || [],
+      utxos
     };
   }
 
   async submitTransaction(transaction: Transaction): Promise<TransactionSubmission> {
-    const data = await this.request<any>(this.endpoints.submitTransaction, {
+
+    const submitRequest = {
+      transaction: transaction,
+      allowOrphan: false
+    };
+
+    const response = await this.request<any>(this.endpoints.submitTransaction, {
       method: 'POST',
-      body: JSON.stringify(transaction),
+      body: JSON.stringify(submitRequest),
     });
 
-    return {
-      transactionId: data.transactionId || data.txId || data.id,
-    };
+    return response.data;
   }
 
   async getNetworkInfo(): Promise<NetworkInfo> {
-    const data = await this.request<any>(this.endpoints.networkInfo);
+    const response = await this.request<any>(this.endpoints.networkInfo);
+    const data = response.data;
 
     return {
-      p2pId: data.p2pId || '',
-      mempoolSize: data.mempoolSize || '0',
-      serverVersion: data.version || data.serverVersion || '1.0.0',
-      isUtxoIndexed: data.isUtxoIndexed || [],
-      isSynced: data.isSynced || data.synced || 1,
+      p2pId: data.p2pId || data.p2pIdHashed,
+      mempoolSize: data.mempoolSize,
+      serverVersion: data.version || data.serverVersion,
+      isUtxoIndexed: data.isUtxoIndexed,
+      isSynced: data.isSynced || data.synced,
     };
   }
 
